@@ -36,6 +36,7 @@ Most free office apps for Android ask you to pay before you can save, fill the s
 - **Sign with your finger**; the signature can be saved for next time.
 - Insert images, and move or resize anything you add.
 - **Cover data** and, when saving, **really remove it** (those pages are saved as images, so nobody can copy the hidden text).
+- **Search text** across the whole document (ignoring accents and case) and **jump to a page** by tapping the page counter.
 - Organize pages: rotate, reorder, delete, insert blank pages and **merge another PDF**.
 - Fill in forms and open password-protected PDFs.
 - **Reduce file size**: recompress photos while keeping the text, or go maximum (e.g. from 1.6 MB to 146 KB).
@@ -43,6 +44,7 @@ Most free office apps for Android ask you to pay before you can save, fill the s
 
 ### Scanner and photos to PDF
 - **Scan with the camera**: detects the page edges, straightens the page and removes shadows so the paper comes out white.
+- **Instant preview**: tap a filter and see the finished page before accepting.
 - *Document*, *Gray*, *Black & white* or *Original* filters; rotate, crop by hand (with a magnifier) and reorder pages.
 - **Combine gallery photos** into one PDF, in Letter, A4 or the photo's own size.
 
@@ -53,17 +55,20 @@ Most free office apps for Android ask you to pay before you can save, fill the s
 - Read-only mode and pinch to zoom.
 
 ### Excel (.xlsx and .csv)
+- Moves under your finger like any native app: smooth dragging, momentum and **pinch to zoom**.
 - Multiple sheets, formulas (recalculated on open), number formats, styles, borders, merged cells, filters, sorting and frozen panes.
 - Saves real `.xlsx` files, compatible with Excel, LibreOffice and Google Sheets.
 - **Export to PDF** (with fills and borders; wide sheets are scaled to fit the paper) and to CSV.
+- If a file contains something that cannot be kept (charts, pivot tables, conditional formatting…), the app **warns before overwriting it** and offers to save a copy instead.
 
 ### Everywhere
 - Ready-made **templates**: formal letter, résumé, report, meeting minutes, monthly budget, quote with VAT, inventory and attendance sheet.
-- **Autosave**: if the app is closed or the battery dies, it offers to recover your work when you come back.
+- **Autosave**: if the app is closed or the battery dies, it offers to recover your work when you come back. Each document gets its own recovery copy.
+- **Safe saving**: a backup is taken before writing over the original; if the write fails halfway, the file is put back as it was.
 - **Dark mode**: automatic (follows the phone), light or dark.
 - Save over the same file, *Save as* to a folder of your choice, and **share via WhatsApp, Gmail, Bluetooth, Drive…** from the editor or from *Recent*.
 - Shows up in **"Open with…"** when you tap a document in WhatsApp, Gmail or your file manager.
-- Recent files, unsaved-changes warning and Android back button support.
+- Recent files with **search by name** and **pinned** files on top; unsaved-changes warning and Android back button support.
 
 ## Screenshots
 
@@ -88,6 +93,7 @@ Most free office apps for Android ask you to pay before you can save, fill the s
 ## Privacy
 
 - **No servers.** Your documents never leave the phone unless you choose to share them.
+- **One connection, only when you ask:** tapping *Buscar actualización* (check for updates) asks GitHub for the latest published version. Nothing about your phone or documents is sent. Every other connection is blocked by the app itself (content security policy).
 - **No ads, no accounts, no tracking.** The Word engine's telemetry is turned off.
 - **Minimal permissions:** the app only touches the files you pick with Android's file picker, and only uses the camera when you tap *Scan*.
 - The autosave copy lives in the app's private storage and is deleted when you save or exit.
@@ -95,7 +101,8 @@ Most free office apps for Android ask you to pay before you can save, fill the s
 ## Known limitations
 
 - Legacy `.doc` and `.xls` (97-2003) files are not supported; convert them to `.docx` or `.xlsx` first.
-- In Excel, charts, pivot tables, macros and conditional formatting are not kept when saving.
+- In Excel, charts, pivot tables, macros, comments, data validation and conditional formatting are not kept when saving (the app warns before overwriting a file that has them).
+- PDF search needs the PDF to contain text; it finds nothing in a scanned, image-only PDF.
 - *Edit text* in PDFs uses a standard font (Helvetica, Times or Courier), not the document's original font.
 - *Reduce size → Normal* recompresses the JPEG photos inside the PDF; for PDFs without photos, use *Maximum*.
 
@@ -106,6 +113,7 @@ Requirements: Node 22 or newer and Android Studio (its bundled JDK is used).
 ```bash
 npm install
 npm run dev            # try it in the browser: http://localhost:5173
+npm run check          # linter, type check and automated tests
 npm run android        # builds the web app and copies it into the Android project
 cd android
 ./gradlew assembleRelease
@@ -132,6 +140,7 @@ src/
 ├── editores/    Word, Excel and PDF editors (PDF parts in editores/pdf)
 ├── componentes/ Top bar, dialogs and toasts
 └── lib/         Files, saving, autosave, exports, scanner, theme…
+pruebas/         Automated tests (Vitest)
 android/app/src/main/java/…/ArchivosPlugin.java
 ```
 

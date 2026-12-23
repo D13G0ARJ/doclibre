@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { FolderOpen, FilePlus2, Sheet, X, FileText, Share2, ScanLine, Images, Moon, Sun, SunMoon, History } from 'lucide-react';
+import { FolderOpen, FilePlus2, Sheet, X, FileText, Share2, ScanLine, Images, Moon, Sun, SunMoon, History, MoreVertical, Pin, PinOff, Search } from 'lucide-react';
 import { useUI } from '../componentes/ui';
 import { IconoTipo } from '../componentes/IconoTipo';
 import {
@@ -7,6 +7,7 @@ import {
   compartirReciente,
   elegirArchivo,
   esNativo,
+  fijarReciente,
   leerRecientes,
   quitarReciente,
   reabrir,
@@ -14,9 +15,12 @@ import {
   type Reciente,
   type TipoDoc,
 } from '../lib/archivos';
-import { abrirCopia, borrarCopia, leerCopia } from '../lib/recuperacion';
+import { abrirCopia, borrarCopia, leerCopias, type InfoRecuperacion } from '../lib/recuperacion';
 import { abrirPlantilla, PLANTILLAS, type Plantilla } from '../lib/plantillas';
 import { guardarTema, leerTema, type Tema } from '../lib/tema';
+import { plano } from '../lib/pdfBuscar';
+import { buscarActualizacion, PAGINA_DESCARGA, VERSION } from '../lib/actualizacion';
+import { mensajeDeError } from '../lib/errores';
 
 const FILTROS: { id: TipoDoc | 'todos'; texto: string }[] = [
   { id: 'todos', texto: 'Todos' },
@@ -49,7 +53,7 @@ export default function Inicio({
 }) {
   const ui = useUI();
   const [tema, setTema] = useState<Tema>(leerTema);
-  const [copia, setCopia] = useState(leerCopia);
+  const [copias, setCopias] = useState(leerCopias);
 
   const elegirTema = async () => {
     const r = (await ui.confirmar({
@@ -66,8 +70,7 @@ export default function Inicio({
     setTema(r);
   };
 
-  const recuperar = async () => {
-    if (!copia) return;
+  const recuperar = async (copia: InfoRecuperacion) => {
     try {
       ui.ocupado('Recuperando…');
       const d = await abrirCopia(copia);
@@ -77,23 +80,23 @@ export default function Inicio({
       ui.ocupado(null);
       ui.aviso('No se pudo recuperar la copia.', 'error');
       console.error(e);
-      await borrarCopia();
-      setCopia(null);
+      await borrarCopia(copia.id);
+      setCopias(leerCopias());
     }
   };
 
-  const descartarCopia = async () => {
+  const descartarCopia = async (copia: InfoRecuperacion) => {
     const r = await ui.confirmar({
       titulo: '¿Descartar los cambios?',
-      texto: `Se perderán los cambios sin guardar de "${copia?.nombre}".`,
+      texto: `Se perderán los cambios sin guardar de "${copia.nombre}".`,
       botones: [
         { id: 'no', texto: 'Cancelar' },
         { id: 'si', texto: 'Descartar', estilo: 'peligro' },
       ],
     });
     if (r !== 'si') return;
-    await borrarCopia();
-    setCopia(null);
+    await borrarCopia(copia.id);
+    setCopias(leerCopias());
   };
 
   const usarPlantilla = async (p: Plantilla) => {
@@ -111,7 +114,36 @@ export default function Inicio({
   const IconoTema = ICONO_TEMA[tema];
   const [filtro, setFiltro] = useState<TipoDoc | 'todos'>('todos');
   const [recientes, setRecientes] = useState<Reciente[]>(leerRecientes);
-  const visibles = useMemo(() => recientes.filter((r) => filtro === 'todos' || r.tipo === filtro), [recientes, filtro]);
+  const [nombreBuscado, setNombreBuscado] = useState('');
+  const [menuDe, setMenuDe] = useState<Reciente | null>(null);
+  const visibles = useMemo(() => {
+    const q = plano(nombreBuscado.trim());
+    return recientes.filter((r) => (filtro === 'todos' || r.tipo === filtro) && (!q || plano(r.nombre).includes(q)));
+  }, [recientes, filtro, nombreBuscado]);
+
+  const actualizar = async () => {
+    try {
+      ui.ocupado('Buscando actualización…');
+      const r = await buscarActualizacion();
+      ui.ocupado(null);
+      if (!r.hayNueva) {
+        ui.aviso(`Ya tienes la última versión (${VERSION}).`, 'ok');
+        return;
+      }
+      const que = await ui.confirmar({
+        titulo: `Hay una versión nueva: ${r.version}`,
+        texto: `Tienes la ${VERSION}. Se abrirá la página de descarga en el navegador; la versión nueva se instala encima sin perder nada.`,
+        botones: [
+          { id: 'cancelar', texto: 'Ahora no' },
+          { id: 'abrir', texto: 'Ir a la descarga', estilo: 'principal' },
+        ],
+      });
+      if (que === 'abrir') window.open(r.url || PAGINA_DESCARGA, '_blank', 'noopener');
+    } catch {
+      ui.ocupado(null);
+      ui.aviso('No se pudo comprobar. Revisa la conexión a internet.', 'error');
+    }
+  };
 
   const abrirSelector = async () => {
     try {
@@ -151,7 +183,7 @@ export default function Inicio({
         quitarReciente(r.uri);
         setRecientes(leerRecientes());
         ui.aviso('Ese archivo ya no está disponible (se movió o se borró).', 'error');
-      } else ui.aviso(`No se pudo compartir: ${e?.message ?? e}`, 'error');
+      } else ui.aviso(`No se pudo compartir: ${mensajeDeError(e)}`, 'error');
     } finally {
       ui.ocupado(null);
     }
@@ -175,8 +207,8 @@ export default function Inicio({
         <p className="marca-lema">PDF, Word y Excel. Sin anuncios, sin cuentas, sin pagar.</p>
       </header>
 
-      {copia && (
-        <section className="recuperar" role="alert">
+      {copias.map((copia) => (
+        <section className="recuperar" role="alert" key={copia.id}>
           <History size={22} className="recuperar-icono" />
           <div className="recuperar-texto">
             <strong>Cambios sin guardar</strong>
@@ -185,15 +217,15 @@ export default function Inicio({
             </span>
           </div>
           <div className="recuperar-botones">
-            <button className="btn btn-normal btn-chico" onClick={descartarCopia}>
+            <button className="btn btn-normal btn-chico" onClick={() => descartarCopia(copia)}>
               Descartar
             </button>
-            <button className="btn btn-principal btn-chico" onClick={recuperar}>
+            <button className="btn btn-principal btn-chico" onClick={() => recuperar(copia)}>
               Recuperar
             </button>
           </div>
         </section>
-      )}
+      ))}
 
       <section className="acciones-inicio">
         <button className="tarjeta-abrir" onClick={abrirSelector}>
@@ -252,9 +284,16 @@ export default function Inicio({
           </div>
         </div>
 
+        {recientes.length > 5 && (
+          <label className="buscar-recientes">
+            <Search size={16} aria-hidden />
+            <input type="search" placeholder="Buscar por nombre" aria-label="Buscar en recientes por nombre" value={nombreBuscado} onChange={(e) => setNombreBuscado(e.target.value)} />
+          </label>
+        )}
+
         {visibles.length === 0 ? (
           <div className="vacio">
-            <p>{recientes.length === 0 ? 'Los archivos que abras o guardes aparecerán aquí.' : 'No hay archivos recientes de este tipo.'}</p>
+            <p>{recientes.length === 0 ? 'Los archivos que abras o guardes aparecerán aquí.' : nombreBuscado.trim() ? 'Ningún reciente tiene ese nombre.' : 'No hay archivos recientes de este tipo.'}</p>
             {!esNativo && <p className="vacio-nota">En el navegador los recientes no se pueden reabrir; en el teléfono sí.</p>}
           </div>
         ) : (
@@ -268,26 +307,65 @@ export default function Inicio({
                     <span className="reciente-fecha">{cuando(r.fecha)}</span>
                   </span>
                 </button>
-                {esNativo && (
-                  <button className="icono-btn reciente-compartir" aria-label={`Compartir ${r.nombre}`} onClick={() => compartirDeRecientes(r)}>
-                    <Share2 size={18} />
-                  </button>
-                )}
-                <button
-                  className="icono-btn reciente-quitar"
-                  aria-label={`Quitar ${r.nombre} de recientes`}
-                  onClick={() => {
-                    quitarReciente(r.uri);
-                    setRecientes(leerRecientes());
-                  }}
-                >
-                  <X size={18} />
+                {r.fijado && <Pin size={14} className="reciente-fijado" aria-label="Fijado" />}
+                <button className="icono-btn reciente-quitar" aria-label={`Opciones de ${r.nombre}`} onClick={() => setMenuDe(r)}>
+                  <MoreVertical size={18} />
                 </button>
               </li>
             ))}
           </ul>
         )}
       </section>
+
+      <footer className="pie-inicio">
+        <span>DocLibre {VERSION}</span>
+        <button className="enlace" onClick={actualizar}>
+          Buscar actualización
+        </button>
+      </footer>
+
+      {menuDe && (
+        <div className="velo" onClick={() => setMenuDe(null)}>
+          <div className="dialogo hoja-opciones" role="dialog" aria-modal aria-label={`Opciones de ${menuDe.nombre}`} onClick={(e) => e.stopPropagation()}>
+            <h2>{menuDe.nombre}</h2>
+            {esNativo && (
+              <button
+                className="menu-item"
+                onClick={() => {
+                  const r = menuDe;
+                  setMenuDe(null);
+                  compartirDeRecientes(r);
+                }}
+              >
+                <Share2 size={18} />
+                <span>Compartir</span>
+              </button>
+            )}
+            <button
+              className="menu-item"
+              onClick={() => {
+                fijarReciente(menuDe.uri, !menuDe.fijado);
+                setRecientes(leerRecientes());
+                setMenuDe(null);
+              }}
+            >
+              {menuDe.fijado ? <PinOff size={18} /> : <Pin size={18} />}
+              <span>{menuDe.fijado ? 'Dejar de fijar' : 'Fijar arriba'}</span>
+            </button>
+            <button
+              className="menu-item"
+              onClick={() => {
+                quitarReciente(menuDe.uri);
+                setRecientes(leerRecientes());
+                setMenuDe(null);
+              }}
+            >
+              <X size={18} />
+              <span>Quitar de la lista (no borra el archivo)</span>
+            </button>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

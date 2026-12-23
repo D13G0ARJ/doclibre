@@ -44,7 +44,7 @@ export function BarraEditor(props: {
       <button className="icono-btn" onClick={props.onAtras} aria-label="Volver">
         <ArrowLeft size={22} />
       </button>
-      <button className="barra-titulo" onClick={props.onTitulo} disabled={!props.onTitulo}>
+      <button className="barra-titulo" onClick={props.onTitulo} disabled={!props.onTitulo} aria-label={`${props.titulo}${props.sucio ? ', con cambios sin guardar' : ''}. Cambiar el nombre`}>
         <IconoTipo tipo={props.tipo} tam={22} />
         <span className="barra-nombre">{props.titulo}</span>
         {props.sucio && <span className="punto-sucio" title="Cambios sin guardar" />}
@@ -65,7 +65,7 @@ export function BarraEditor(props: {
       ))}
       {enMenu.length > 0 && (
         <div className="menu-caja" ref={caja}>
-          <button className="icono-btn" onClick={() => setMenu((m) => !m)} aria-label="Más opciones">
+          <button className="icono-btn" onClick={() => setMenu((m) => !m)} aria-label="Más opciones" aria-haspopup="menu" aria-expanded={menu}>
             <MoreVertical size={22} />
           </button>
           {menu && (

@@ -13,14 +13,14 @@ interface Dialogo {
   titulo: string;
   texto?: string;
   botones: Boton[];
-  campo?: { valor: string; sufijo?: string; placeholder?: string; secreto?: boolean };
+  campo?: { valor: string; sufijo?: string; placeholder?: string; secreto?: boolean; numerico?: boolean };
   resolver: (r: { boton: string; valor?: string }) => void;
 }
 
 interface UI {
   aviso(texto: string, tipo?: TipoAviso): void;
   confirmar(o: { titulo: string; texto?: string; botones: Boton[] }): Promise<string>;
-  pedirTexto(o: { titulo: string; valor: string; sufijo?: string; aceptar?: string; secreto?: boolean }): Promise<string | null>;
+  pedirTexto(o: { titulo: string; valor: string; sufijo?: string; aceptar?: string; secreto?: boolean; numerico?: boolean }): Promise<string | null>;
   ocupado(texto: string | null): void;
 }
 
@@ -49,7 +49,7 @@ export function ProveedorUI({ children }: { children: ReactNode }) {
       new Promise((res) =>
         setDialogo({
           titulo: o.titulo,
-          campo: { valor: o.valor, sufijo: o.sufijo, secreto: o.secreto },
+          campo: { valor: o.valor, sufijo: o.sufijo, secreto: o.secreto, numerico: o.numerico },
           botones: [
             { id: 'no', texto: 'Cancelar' },
             { id: 'si', texto: o.aceptar ?? 'Aceptar', estilo: 'principal' },
@@ -80,7 +80,7 @@ export function ProveedorUI({ children }: { children: ReactNode }) {
       )}
       {dialogo && <VentanaDialogo d={dialogo} cerrar={() => setDialogo(null)} />}
       {ocupado && (
-        <div className="ocupado">
+        <div className="ocupado" role="status" aria-live="polite">
           <div className="ocupado-caja">
             <div className="girador" />
             <span>{ocupado}</span>
@@ -107,8 +107,8 @@ function VentanaDialogo({ d, cerrar }: { d: Dialogo; cerrar: () => void }) {
   const cancelar = d.botones.find((b) => b.id === 'no' || b.id === 'cancelar')?.id ?? d.botones[0].id;
   return (
     <div className="velo" onClick={() => responder(cancelar)}>
-      <div className="dialogo" role="dialog" aria-modal onClick={(e) => e.stopPropagation()}>
-        <h2>{d.titulo}</h2>
+      <div className="dialogo" role="dialog" aria-modal aria-labelledby="dialogo-titulo" onClick={(e) => e.stopPropagation()}>
+        <h2 id="dialogo-titulo">{d.titulo}</h2>
         {d.texto && <p>{d.texto}</p>}
         {d.campo && (
           <div className="campo">
@@ -116,6 +116,8 @@ function VentanaDialogo({ d, cerrar }: { d: Dialogo; cerrar: () => void }) {
               ref={entrada}
               value={valor}
               type={d.campo.secreto ? 'password' : 'text'}
+              inputMode={d.campo.numerico ? 'numeric' : undefined}
+              aria-label={d.titulo}
               onChange={(e) => setValor(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && responder('si')}
             />

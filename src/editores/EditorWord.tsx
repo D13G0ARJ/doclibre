@@ -8,6 +8,7 @@ import { useGuardado, type PropsEditor } from '../lib/useGuardado';
 import { usePellizco } from '../lib/usePellizco';
 import { exportarWordAPdf, imprimirWord } from '../lib/wordPdf';
 import { compartir, conExtension, esNativo, MIME } from '../lib/archivos';
+import { mensajeDeError } from '../lib/errores';
 
 const TEXTOS = {
   undo: 'Deshacer',
@@ -63,15 +64,18 @@ export default function EditorWord({ doc: inicial, cerrar, registrarCierre }: Pr
   const [paginas, setPaginas] = useState(0);
   const cargado = useRef(false);
 
+  const nombreActual = useRef(inicial.nombre);
+
   const exportarDocx = async (): Promise<Blob> => {
     const inst = sd.current;
     if (!inst) throw new Error('El documento aún no está listo');
-    const r = await inst.export({ triggerDownload: false, exportedName: g.doc.nombre });
+    const r = await inst.export({ triggerDownload: false, exportedName: nombreActual.current });
     if (!r) throw new Error('No se pudo generar el .docx');
     return r instanceof Blob ? r : new Blob([r as BlobPart], { type: MIME.word });
   };
 
   const g = useGuardado(inicial, exportarDocx);
+  nombreActual.current = g.doc.nombre;
 
   useEffect(() => registrarCierre(g.intentarCerrar), [g.intentarCerrar, registrarCierre]);
 
@@ -160,7 +164,7 @@ export default function EditorWord({ doc: inicial, cerrar, registrarCierre }: Pr
           /* se informa abajo */
         }
       }
-      ui.aviso(`No se pudo crear el PDF: ${e?.message ?? e}`, 'error');
+      ui.aviso(`No se pudo crear el PDF: ${mensajeDeError(e)}`, 'error');
     }
   };
 
@@ -172,7 +176,7 @@ export default function EditorWord({ doc: inicial, cerrar, registrarCierre }: Pr
       await compartir(conExtension(g.doc.nombre, 'pdf'), blob, MIME.pdf);
     } catch (e: any) {
       ui.ocupado(null);
-      ui.aviso(`No se pudo crear el PDF: ${e?.message ?? e}`, 'error');
+      ui.aviso(`No se pudo crear el PDF: ${mensajeDeError(e)}`, 'error');
     }
   };
 
@@ -181,7 +185,7 @@ export default function EditorWord({ doc: inicial, cerrar, registrarCierre }: Pr
       ui.ocupado('Preparando…');
       await imprimirWord(await exportarDocx(), g.doc.nombre);
     } catch (e: any) {
-      ui.aviso(`No se pudo imprimir: ${e?.message ?? e}`, 'error');
+      ui.aviso(`No se pudo imprimir: ${mensajeDeError(e)}`, 'error');
     } finally {
       ui.ocupado(null);
     }

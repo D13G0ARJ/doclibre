@@ -10,6 +10,9 @@ import { useGuardado, type PropsEditor } from '../lib/useGuardado';
 import { compartir, esNativo, MIME, quitarExtension } from '../lib/archivos';
 import { hojasAImpresion } from '../lib/excelPdf';
 import { imprimirNodo, nodoAPdf } from '../lib/impresion';
+import { useTactoHoja } from '../lib/useTactoHoja';
+import { elementosQueSePierden, enumerar } from '../lib/excelRiesgos';
+import { mensajeDeError } from '../lib/errores';
 
 /**
  * Ajustes tras importar un .xlsx:
@@ -23,10 +26,15 @@ function prepararHoja(h: any, i: number) {
   const calcChain = celdas.filter((c) => c?.v && typeof c.v === 'object' && c.v.f).map((c) => ({ r: c.r, c: c.c, id }));
   const maxR = celdas.reduce((m, c) => Math.max(m, c.r), 0);
   const maxC = celdas.reduce((m, c) => Math.max(m, c.c), 0);
-  return { ...h, id, calcChain, row: Math.max(h.row ?? 0, maxR + 60, 100), column: Math.max(h.column ?? 0, maxC + 10, 26) };
+  // En el teléfono las celdas a tamaño real son demasiado pequeñas para el dedo.
+  // El zoom es solo de la vista: no se guarda en el archivo.
+  const zoomRatio = !h.zoomRatio || h.zoomRatio === 1 ? ZOOM_INICIAL() : h.zoomRatio;
+  return { ...h, id, zoomRatio, calcChain, row: Math.max(h.row ?? 0, maxR + 60, 100), column: Math.max(h.column ?? 0, maxC + 10, 26) };
 }
 
-const HOJA_NUEVA = () => [{ name: 'Hoja1', celldata: [], order: 0, row: 100, column: 26, status: 1 }];
+const ZOOM_INICIAL = () => (window.innerWidth < 700 ? 1.3 : 1);
+
+const HOJA_NUEVA = () => [{ name: 'Hoja1', celldata: [], order: 0, row: 100, column: 26, status: 1, zoomRatio: ZOOM_INICIAL() }];
 
 const BARRA = [
   'undo',
@@ -35,7 +43,6 @@ const BARRA = [
   'format-painter',
   'clear-format',
   '|',
-  'currency-format',
   'percentage-format',
   'number-decrease',
   'number-increase',
@@ -60,12 +67,9 @@ const BARRA = [
   'freeze',
   'sort',
   'filter',
-  'conditionFormat',
   'formula-sum',
   'link',
-  'comment',
   'quick-formula',
-  'dataVerification',
   'search',
 ];
 
@@ -76,13 +80,62 @@ export default function EditorExcel({ doc: inicial, cerrar, registrarCierre }: P
   const [clave, setClave] = useState(0);
   const [editable, setEditable] = useState(true);
   const cargado = useRef(false);
+  const areaRef = useRef<HTMLDivElement>(null);
+
+  useTactoHoja(areaRef, {
+    min: 0.5,
+    max: 3,
+    zoomActual: () => {
+      try {
+        return (ref.current?.getSheet() as any)?.zoomRatio || 1;
+      } catch {
+        return 1;
+      }
+    },
+    aplicarZoom: (z) => {
+      const api = ref.current;
+      if (!api) return;
+      try {
+        const id = (api.getSheet() as any).id;
+        api.applyOp([
+          { op: 'replace', path: ['zoomRatio'], value: z },
+          { op: 'replace', id, path: ['zoomRatio'], value: z },
+        ] as any);
+      } catch {
+        /* la hoja se está cambiando */
+      }
+    },
+  });
 
   const exportarXlsx = async (): Promise<Blob> => {
     if (!ref.current) throw new Error('La hoja aún no está lista');
     return hojasAXlsx(ref.current.getAllSheets());
   };
 
-  const g = useGuardado(inicial, exportarXlsx);
+  // Lo que trae el archivo y no se sabe volver a escribir (gráficos, tablas dinámicas...).
+  const riesgos = useRef<string[]>([]);
+  const riesgoAceptado = useRef(false);
+  useEffect(() => {
+    if (inicial.datos) elementosQueSePierden(inicial.datos, inicial.nombre).then((l) => (riesgos.current = l));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const antesDeSobrescribir = async (): Promise<'seguir' | 'copia' | 'cancelar'> => {
+    if (!riesgos.current.length || riesgoAceptado.current) return 'seguir';
+    const r = await ui.confirmar({
+      titulo: 'Este archivo perdería contenido',
+      texto: `Tiene ${enumerar(riesgos.current)}. DocLibre no puede conservarlos: si guardas encima del original, se borran.\nGuarda una copia para no tocar el original.`,
+      botones: [
+        { id: 'cancelar', texto: 'Cancelar' },
+        { id: 'seguir', texto: 'Guardar igual', estilo: 'peligro' },
+        { id: 'copia', texto: 'Guardar copia', estilo: 'principal' },
+      ],
+    });
+    if (r === 'seguir') riesgoAceptado.current = true;
+    return r === 'seguir' || r === 'copia' ? r : 'cancelar';
+  };
+
+  const g = useGuardado(inicial, exportarXlsx, undefined, { antesDeSobrescribir });
   useEffect(() => registrarCierre(g.intentarCerrar), [g.intentarCerrar, registrarCierre]);
 
   // Importar el archivo una sola vez.
@@ -118,7 +171,10 @@ export default function EditorExcel({ doc: inicial, cerrar, registrarCierre }: P
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  if (import.meta.env.DEV) (window as any).__hoja = ref;
+  // Solo en desarrollo: acceso a la hoja desde las pruebas en el navegador.
+  useEffect(() => {
+    if (import.meta.env.DEV) (window as any).__hoja = ref;
+  }, []);
 
 // Calcular las fórmulas que llegaron sin resultado guardado (archivos de
   // LibreOffice, Google Sheets, Python...). Volver a escribir la misma fórmula
@@ -170,7 +226,7 @@ export default function EditorExcel({ doc: inicial, cerrar, registrarCierre }: P
       if (!ref.current) return;
       await g.exportar(hojaACsv(ref.current.getSheet()), 'csv', MIME.csv);
     } catch (e: any) {
-      ui.aviso(`No se pudo exportar: ${e?.message ?? e}`, 'error');
+      ui.aviso(`No se pudo exportar: ${mensajeDeError(e)}`, 'error');
     }
   };
 
@@ -220,7 +276,7 @@ export default function EditorExcel({ doc: inicial, cerrar, registrarCierre }: P
       const blob = await pdfDeHojas();
       if (blob) await g.exportar(blob, 'pdf', MIME.pdf);
     } catch (e: any) {
-      ui.aviso(`No se pudo crear el PDF: ${e?.message ?? e}`, 'error');
+      ui.aviso(`No se pudo crear el PDF: ${mensajeDeError(e)}`, 'error');
     }
   };
 
@@ -229,7 +285,7 @@ export default function EditorExcel({ doc: inicial, cerrar, registrarCierre }: P
       const blob = await pdfDeHojas();
       if (blob) await compartir(`${quitarExtension(g.doc.nombre)}.pdf`, blob, MIME.pdf);
     } catch (e: any) {
-      ui.aviso(`No se pudo crear el PDF: ${e?.message ?? e}`, 'error');
+      ui.aviso(`No se pudo crear el PDF: ${mensajeDeError(e)}`, 'error');
     }
   };
 
@@ -240,7 +296,7 @@ export default function EditorExcel({ doc: inicial, cerrar, registrarCierre }: P
       const { nodo, hoja } = hojasAImpresion(hojasPdf);
       await imprimirNodo(nodo, hoja, quitarExtension(g.doc.nombre));
     } catch (e: any) {
-      ui.aviso(`No se pudo imprimir: ${e?.message ?? e}`, 'error');
+      ui.aviso(`No se pudo imprimir: ${mensajeDeError(e)}`, 'error');
     }
   };
 
@@ -270,7 +326,7 @@ export default function EditorExcel({ doc: inicial, cerrar, registrarCierre }: P
   return (
     <div className="editor editor-excel">
       <BarraEditor tipo="excel" titulo={g.doc.nombre} sucio={g.sucio} onAtras={cerrar} onTitulo={g.renombrar} acciones={acciones} />
-      <div className="excel-area">
+      <div className="excel-area" ref={areaRef}>
         {hojas ? (
           <Workbook
             key={clave}

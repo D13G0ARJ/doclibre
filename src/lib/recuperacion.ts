@@ -1,17 +1,20 @@
 import { Directory, Filesystem } from '@capacitor/filesystem';
-import { blobABase64, MIME, type DocAbierto, type TipoDoc } from './archivos';
+import { escribirArchivo, MIME, type DocAbierto, type TipoDoc } from './archivos';
 
 /**
  * Autoguardado de seguridad: mientras hay cambios sin guardar se guarda una
  * copia privada (en la memoria interna de la app, no en tus carpetas). Si la
  * app se cierra de golpe, al volver a abrirla se ofrece recuperarla.
- * Al guardar o al salir normalmente la copia se borra.
+ * Cada documento tiene su propia copia; al guardar o al salir normalmente se borra.
  */
 
 const CLAVE = 'doclibre.recuperacion';
-const RUTA = 'recuperacion/copia';
+const CARPETA = 'recuperacion';
+const MAXIMO = 5;
 
 export interface InfoRecuperacion {
+  /** identifica la copia (y su archivo) */
+  id: string;
   nombre: string;
   tipo: TipoDoc;
   uri?: string;
@@ -28,33 +31,55 @@ function enFila<T>(fn: () => Promise<T>): Promise<T> {
   return p;
 }
 
-export function guardarCopia(doc: DocAbierto, blob: Blob) {
-  return enFila(async () => {
-    await Filesystem.writeFile({ path: RUTA, directory: Directory.Data, data: await blobABase64(blob), recursive: true });
-    const info: InfoRecuperacion = { nombre: doc.nombre, tipo: doc.tipo, uri: doc.uri, escribible: doc.escribible, fecha: Date.now() };
-    localStorage.setItem(CLAVE, JSON.stringify(info));
-  });
+const ruta = (id: string) => `${CARPETA}/${id}`;
+
+export function nuevoIdCopia() {
+  return `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 }
 
-export function borrarCopia() {
-  localStorage.removeItem(CLAVE);
-  return enFila(async () => {
-    localStorage.removeItem(CLAVE);
-    await Filesystem.deleteFile({ path: RUTA, directory: Directory.Data }).catch(() => {});
-  });
-}
-
-export function leerCopia(): InfoRecuperacion | null {
+/** Copias pendientes, la más reciente primero. */
+export function leerCopias(): InfoRecuperacion[] {
   try {
     const t = localStorage.getItem(CLAVE);
-    return t ? (JSON.parse(t) as InfoRecuperacion) : null;
+    if (!t) return [];
+    const v = JSON.parse(t);
+    // Versiones anteriores guardaban una sola copia, en "recuperacion/copia".
+    const lista: InfoRecuperacion[] = Array.isArray(v) ? v : [{ ...v, id: 'copia' }];
+    return lista.filter((c) => c && c.id && c.nombre && c.tipo).sort((a, b) => b.fecha - a.fecha);
   } catch {
-    return null;
+    return [];
   }
 }
 
+function escribirLista(lista: InfoRecuperacion[]) {
+  if (lista.length) localStorage.setItem(CLAVE, JSON.stringify(lista));
+  else localStorage.removeItem(CLAVE);
+}
+
+async function borrarArchivo(id: string) {
+  await Filesystem.deleteFile({ path: ruta(id), directory: Directory.Data }).catch(() => {});
+}
+
+export function guardarCopia(id: string, doc: DocAbierto, blob: Blob) {
+  return enFila(async () => {
+    await escribirArchivo(ruta(id), Directory.Data, blob);
+    const info: InfoRecuperacion = { id, nombre: doc.nombre, tipo: doc.tipo, uri: doc.uri, escribible: doc.escribible, fecha: Date.now() };
+    const lista = [info, ...leerCopias().filter((c) => c.id !== id)];
+    for (const vieja of lista.slice(MAXIMO)) await borrarArchivo(vieja.id);
+    escribirLista(lista.slice(0, MAXIMO));
+  });
+}
+
+export function borrarCopia(id: string) {
+  escribirLista(leerCopias().filter((c) => c.id !== id));
+  return enFila(async () => {
+    escribirLista(leerCopias().filter((c) => c.id !== id));
+    await borrarArchivo(id);
+  });
+}
+
 export async function abrirCopia(info: InfoRecuperacion): Promise<DocAbierto> {
-  const r = await Filesystem.readFile({ path: RUTA, directory: Directory.Data });
+  const r = await Filesystem.readFile({ path: ruta(info.id), directory: Directory.Data });
   const datos = r.data instanceof Blob ? r.data : await (await fetch(`data:application/octet-stream;base64,${r.data}`)).blob();
   return {
     nombre: info.nombre,
@@ -64,5 +89,6 @@ export async function abrirCopia(info: InfoRecuperacion): Promise<DocAbierto> {
     escribible: info.escribible,
     editar: true,
     sinGuardar: true,
+    idCopia: info.id,
   };
 }

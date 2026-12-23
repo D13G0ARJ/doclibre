@@ -51,6 +51,7 @@ public class ArchivosPlugin extends Plugin {
 
     @Override
     public void load() {
+        limpiarCache();
         Intent intent = getActivity().getIntent();
         JSObject recibido = procesarIntent(intent);
         if (recibido != null) {
@@ -167,11 +168,82 @@ public class ArchivosPlugin extends Plugin {
         }
         Uri uri = Uri.parse(uriTexto);
         ejecutar(call, () -> {
-            copiarDeArchivo(rutaLocal(ruta), uri);
+            File origen = rutaLocal(ruta);
+            // Antes de tocar el original se guarda una copia: si la escritura se corta
+            // (sin espacio, tarjeta retirada...) se vuelve a dejar como estaba.
+            File respaldo = respaldar(uri);
+            try {
+                copiarDeArchivo(origen, uri);
+                long escrito = contarBytes(uri);
+                if (escrito >= 0 && escrito != origen.length()) {
+                    throw new Exception("solo se escribieron " + escrito + " de " + origen.length() + " bytes");
+                }
+            } catch (SecurityException e) {
+                throw e;
+            } catch (Exception e) {
+                boolean restaurado = false;
+                if (respaldo != null) {
+                    try {
+                        copiarDeArchivo(respaldo, uri);
+                        restaurado = true;
+                    } catch (Exception ignored) {
+                    }
+                }
+                throw new Exception((restaurado ? "No se pudo guardar; el archivo original quedó como estaba" : "No se pudo guardar")
+                        + " (" + (e.getMessage() == null ? e.toString() : e.getMessage()) + ")");
+            }
             JSObject ret = new JSObject();
             ret.put("uri", uri.toString());
             return ret;
         });
+    }
+
+    /** Copia el contenido actual de `uri` a cache/respaldo. Devuelve null si no se puede leer. */
+    private File respaldar(Uri uri) {
+        try {
+            File carpeta = new File(getContext().getCacheDir(), "respaldo");
+            if (!carpeta.exists() && !carpeta.mkdirs()) return null;
+            File destino = new File(carpeta, System.currentTimeMillis() + "_" + nombreDe(uri).replaceAll("[\\\\/:*?\"<>|]", "_"));
+            try (InputStream in = getContext().getContentResolver().openInputStream(uri);
+                 OutputStream out = new FileOutputStream(destino)) {
+                if (in == null) return null;
+                byte[] buf = new byte[64 * 1024];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            }
+            return destino.length() > 0 ? destino : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Bytes que tiene ahora el documento, o -1 si no se puede leer. */
+    private long contarBytes(Uri uri) {
+        try (InputStream in = getContext().getContentResolver().openInputStream(uri)) {
+            if (in == null) return -1;
+            byte[] buf = new byte[64 * 1024];
+            long total = 0;
+            int n;
+            while ((n = in.read(buf)) > 0) total += n;
+            return total;
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    /**
+     * Borra los temporales viejos: copias de lo abierto, lo exportado, lo compartido
+     * y los respaldos. Se hace al arrancar, cuando no hay ningún documento abierto.
+     */
+    private void limpiarCache() {
+        final File cache = getContext().getCacheDir();
+        new Thread(() -> {
+            long dia = 24L * 60 * 60 * 1000;
+            limpiarViejos(new File(cache, "abiertos"), dia);
+            limpiarViejos(new File(cache, "salida"), dia);
+            limpiarViejos(new File(cache, "compartir"), dia);
+            limpiarViejos(new File(cache, "respaldo"), 7 * dia);
+        }).start();
     }
 
     // ---------- Compartir ----------
@@ -192,7 +264,7 @@ public class ArchivosPlugin extends Plugin {
         }
         ejecutar(call, () -> {
             File base = new File(getContext().getCacheDir(), "compartir");
-            limpiarViejos(base);
+            limpiarViejos(base, 24L * 60 * 60 * 1000);
             File carpeta = new File(base, String.valueOf(System.currentTimeMillis()));
             if (!carpeta.mkdirs() && !carpeta.isDirectory()) throw new Exception("No se pudo preparar el archivo");
             File destino = new File(carpeta, nombre.replaceAll("[\\\\/:*?\"<>|]", "_"));
@@ -219,11 +291,11 @@ public class ArchivosPlugin extends Plugin {
         });
     }
 
-    /** Borra lo compartido hace más de un día (la otra app ya lo copió). */
-    private void limpiarViejos(File base) {
+    /** Borra lo que lleve en `base` más de `edadMaxima` milisegundos. */
+    private void limpiarViejos(File base, long edadMaxima) {
         File[] hijos = base.listFiles();
         if (hijos == null) return;
-        long limite = System.currentTimeMillis() - 24L * 60 * 60 * 1000;
+        long limite = System.currentTimeMillis() - edadMaxima;
         for (File h : hijos) {
             if (h.lastModified() < limite) borrar(h);
         }

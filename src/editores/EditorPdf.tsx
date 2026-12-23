@@ -29,6 +29,11 @@ import {
   Bold,
   Check,
   Shrink,
+  Search,
+  ChevronUp,
+  ChevronDown,
+  X,
+  Hash,
 } from 'lucide-react';
 import { BarraEditor, type Accion } from '../componentes/BarraEditor';
 import { useUI } from '../componentes/ui';
@@ -36,11 +41,13 @@ import { useGuardado, type PropsEditor } from '../lib/useGuardado';
 import { Cancelado, elegirConInput, MIME, quitarExtension } from '../lib/archivos';
 import { usePellizco } from '../lib/usePellizco';
 import { comprimirPdf, tamanoLegible, type ModoCompresion } from '../lib/pdfComprimir';
-import { abrirPdf, type PDFDocumentProxy, type PDFPageProxy } from '../lib/pdfVista';
-import { guardarPdf, leerFormulario, nuevoId, type Anotacion, type AnotTexto, type RefPagina } from '../lib/pdfModelo';
+import { abrirPdf, bloquesDeTexto, type PDFDocumentProxy, type PDFPageProxy } from '../lib/pdfVista';
+import { buscarEnBloques } from '../lib/pdfBuscar';
+import { guardarPdf, leerFormulario, nuevoId, type Anotacion, type AnotTexto, type Caja, type RefPagina } from '../lib/pdfModelo';
 import PaginaPdf, { type Herramienta, type Opciones } from './pdf/PaginaPdf';
 import { PadFirma, firmaGuardada } from './pdf/PadFirma';
 import { DialogoFormulario } from './pdf/Formulario';
+import { mensajeDeError, fraseDeError } from '../lib/errores';
 
 interface InfoPagina {
   proxy: PDFPageProxy | null;
@@ -236,9 +243,10 @@ export default function EditorPdf({ doc: inicial, cerrar, registrarCierre }: Pro
         if (vivo) setCargando(false);
       }
     })();
+    const abiertos = docs.current;
     return () => {
       vivo = false;
-      docs.current.forEach((d) => d?.loadingTask.destroy());
+      abiertos.forEach((d) => d?.loadingTask.destroy());
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -344,6 +352,62 @@ export default function EditorPdf({ doc: inicial, cerrar, registrarCierre }: Pro
     setEditando(null);
   };
 
+  // ---------- Buscar texto ----------
+  const [busqueda, setBusqueda] = useState<{ texto: string; hallazgos: { pagina: string; caja: Caja }[]; actual: number; buscando: boolean } | null>(null);
+  const textoBusqueda = busqueda?.texto;
+  const abierta = busqueda !== null;
+
+  useEffect(() => {
+    if (textoBusqueda == null) return;
+    const q = textoBusqueda.trim();
+    if (q.length < 2) {
+      setBusqueda((b) => b && { ...b, hallazgos: [], actual: 0, buscando: false });
+      return;
+    }
+    let vivo = true;
+    // Se espera a que se deje de escribir para no buscar en cada letra.
+    const t = setTimeout(async () => {
+      setBusqueda((b) => b && { ...b, buscando: true });
+      const hallazgos: { pagina: string; caja: Caja }[] = [];
+      for (const ref of estadoRef.current.paginas) {
+        if (!vivo) return;
+        const proxy = ref.fuente < 0 ? null : infos.get(`${ref.fuente}:${ref.indice}`)?.proxy;
+        if (!proxy) continue;
+        try {
+          for (const caja of buscarEnBloques(await bloquesDeTexto(proxy), q)) hallazgos.push({ pagina: ref.id, caja });
+        } catch {
+          /* página sin texto legible */
+        }
+      }
+      if (vivo) setBusqueda((b) => b && { ...b, hallazgos, actual: 0, buscando: false });
+    }, 350);
+    return () => {
+      vivo = false;
+      clearTimeout(t);
+    };
+    // Se repite si cambian las páginas (unir, borrar, reordenar).
+  }, [textoBusqueda, estado.paginas, infos]);
+
+  // Llevar a la vista el resultado actual.
+  const hallazgoActual = busqueda?.hallazgos[busqueda.actual];
+  useEffect(() => {
+    if (!hallazgoActual) return;
+    const id = requestAnimationFrame(() => area.current?.querySelector('.pdf-marca.activa')?.scrollIntoView({ block: 'center', inline: 'nearest' }));
+    return () => cancelAnimationFrame(id);
+  }, [hallazgoActual]);
+
+  const moverBusqueda = (paso: number) =>
+    setBusqueda((b) => (b && b.hallazgos.length ? { ...b, actual: (b.actual + paso + b.hallazgos.length) % b.hallazgos.length } : b));
+
+  const marcasPorPagina = useMemo(() => {
+    const m = new Map<string, { caja: Caja; activa: boolean }[]>();
+    busqueda?.hallazgos.forEach((h, i) => {
+      const lista = m.get(h.pagina) ?? m.set(h.pagina, []).get(h.pagina)!;
+      lista.push({ caja: h.caja, activa: i === busqueda.actual });
+    });
+    return m;
+  }, [busqueda?.hallazgos, busqueda?.actual]);
+
   // ---------- Página visible ----------
   const paginaActual = (): number => {
     const cont = area.current;
@@ -361,6 +425,38 @@ export default function EditorPdf({ doc: inicial, cerrar, registrarCierre }: Pro
     });
     return mejor;
   };
+
+  const [paginaVista, setPaginaVista] = useState(1);
+  useEffect(() => {
+    const el = area.current;
+    if (!el || cargando) return;
+    let cuadro = 0;
+    const medir = () => {
+      cuadro = 0;
+      setPaginaVista(paginaActual() + 1);
+    };
+    const alMover = () => (cuadro ||= requestAnimationFrame(medir));
+    el.addEventListener('scroll', alMover, { passive: true });
+    medir();
+    return () => {
+      el.removeEventListener('scroll', alMover);
+      if (cuadro) cancelAnimationFrame(cuadro);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cargando, estado.paginas.length, zoom]);
+
+  const irAPagina = async () => {
+    const total = estadoRef.current.paginas.length;
+    const r = await ui.pedirTexto({ titulo: `Ir a la página (1 a ${total})`, valor: String(paginaVista), aceptar: 'Ir', numerico: true });
+    if (r == null) return;
+    const n = parseInt(r, 10);
+    if (!(n >= 1 && n <= total)) {
+      ui.aviso(`Escribe un número entre 1 y ${total}.`, 'error');
+      return;
+    }
+    area.current?.querySelectorAll<HTMLElement>('.pdf-pagina-envoltura')[n - 1]?.scrollIntoView({ block: 'start' });
+  };
+
 
   const infoDe = (p: RefPagina): InfoPagina | undefined =>
     p.fuente < 0 ? { proxy: null, caja: [0, 0, p.ancho ?? 612, p.alto ?? 792], giro: 0 } : infos.get(`${p.fuente}:${p.indice}`);
@@ -419,7 +515,7 @@ export default function EditorPdf({ doc: inicial, cerrar, registrarCierre }: Pro
         colocarImagen(im.src, im.ancho, im.alto, 0.5);
       } catch (e) {
         ui.ocupado(null);
-        if (!(e instanceof Cancelado)) ui.aviso((e as Error).message, 'error');
+        if (!(e instanceof Cancelado)) ui.aviso(fraseDeError(e), 'error');
       }
       return;
     }
@@ -513,7 +609,7 @@ export default function EditorPdf({ doc: inicial, cerrar, registrarCierre }: Pro
       });
     } catch (e: any) {
       ui.ocupado(null);
-      if (!(e instanceof Cancelado)) ui.aviso(`No se pudo reducir: ${e?.message ?? e}`, 'error');
+      if (!(e instanceof Cancelado)) ui.aviso(`No se pudo reducir: ${mensajeDeError(e)}`, 'error');
     }
   };
 
@@ -536,7 +632,10 @@ export default function EditorPdf({ doc: inicial, cerrar, registrarCierre }: Pro
         try {
           const c: any = form.getField(n);
           if ('setText' in c) c.setText(String(v));
-          else if ('check' in c) v ? c.check() : c.uncheck();
+          else if ('check' in c) {
+            if (v) c.check();
+            else c.uncheck();
+          }
           else if ('select' in c && v) c.select(String(v));
         } catch {
           /* campo sin cambios */
@@ -550,7 +649,7 @@ export default function EditorPdf({ doc: inicial, cerrar, registrarCierre }: Pro
       ui.aviso('Formulario rellenado', 'ok');
     } catch (e) {
       ui.ocupado(null);
-      ui.aviso(`No se pudo rellenar: ${(e as Error).message}`, 'error');
+      ui.aviso(`No se pudo rellenar: ${mensajeDeError(e)}`, 'error');
     }
   };
 
@@ -559,6 +658,8 @@ export default function EditorPdf({ doc: inicial, cerrar, registrarCierre }: Pro
     { id: 'guardar', etiqueta: 'Guardar', icono: <Save size={20} />, accion: g.guardar, enBarra: true, desactivada: cargando || !!error },
     { id: 'deshacer', etiqueta: 'Deshacer', icono: <Undo2 size={18} />, accion: deshacer, desactivada: !pasado.current.length },
     { id: 'rehacer', etiqueta: 'Rehacer', icono: <Redo2 size={18} />, accion: rehacer, desactivada: !futuro.current.length },
+    { id: 'buscar', etiqueta: 'Buscar texto', icono: <Search size={18} />, accion: () => setBusqueda((b) => b ?? { texto: '', hallazgos: [], actual: 0, buscando: false }), separadorAntes: true, desactivada: cargando || !!error },
+    { id: 'ira', etiqueta: 'Ir a la página…', icono: <Hash size={18} />, accion: irAPagina, desactivada: cargando || !!error },
     { id: 'organizar', etiqueta: organizar ? 'Terminar de organizar' : 'Organizar páginas', icono: <LayoutList size={18} />, accion: () => setOrganizar((o) => !o), separadorAntes: true },
     { id: 'unir', etiqueta: 'Unir otro PDF al final', icono: <Files size={18} />, accion: unirPdf },
     ...(numCampos ? [{ id: 'form', etiqueta: `Rellenar formulario (${numCampos})`, icono: <ClipboardList size={18} />, accion: abrirFormulario }] : []),
@@ -587,6 +688,34 @@ export default function EditorPdf({ doc: inicial, cerrar, registrarCierre }: Pro
   return (
     <div className="editor editor-pdf">
       <BarraEditor tipo="pdf" titulo={g.doc.nombre} sucio={g.sucio} onAtras={cerrar} onTitulo={g.renombrar} acciones={acciones} extra={extra} />
+
+      {abierta && busqueda && (
+        <div className="pdf-buscar" role="search">
+          <Search size={18} aria-hidden />
+          <input
+            autoFocus
+            type="search"
+            enterKeyHint="search"
+            placeholder="Buscar en el documento"
+            aria-label="Texto a buscar"
+            value={busqueda.texto}
+            onChange={(e) => setBusqueda((b) => b && { ...b, texto: e.target.value })}
+            onKeyDown={(e) => e.key === 'Enter' && moverBusqueda(e.shiftKey ? -1 : 1)}
+          />
+          <span className="pdf-buscar-cuenta" aria-live="polite">
+            {busqueda.buscando ? 'Buscando…' : busqueda.texto.trim().length < 2 ? '' : busqueda.hallazgos.length ? `${busqueda.actual + 1} de ${busqueda.hallazgos.length}` : 'Sin resultados'}
+          </span>
+          <button className="icono-btn" aria-label="Resultado anterior" disabled={!busqueda.hallazgos.length} onClick={() => moverBusqueda(-1)}>
+            <ChevronUp size={20} />
+          </button>
+          <button className="icono-btn" aria-label="Resultado siguiente" disabled={!busqueda.hallazgos.length} onClick={() => moverBusqueda(1)}>
+            <ChevronDown size={20} />
+          </button>
+          <button className="icono-btn" aria-label="Cerrar la búsqueda" onClick={() => setBusqueda(null)}>
+            <X size={20} />
+          </button>
+        </div>
+      )}
 
       <div className="pdf-area" ref={area}>
         {cargando && (
@@ -626,6 +755,7 @@ export default function EditorPdf({ doc: inicial, cerrar, registrarCierre }: Pro
                 editando={editando}
                 organizar={organizar}
                 version={version}
+                marcas={marcasPorPagina.get(ref.id)}
                 onSeleccionar={setSeleccion}
                 onEditar={(id) => {
                   if (id) inicioGesto.current = estadoRef.current;
@@ -639,6 +769,12 @@ export default function EditorPdf({ doc: inicial, cerrar, registrarCierre }: Pro
             );
           })}
       </div>
+
+      {!cargando && !error && (
+        <button className="pagina-flotante" onClick={irAPagina} aria-label={`Página ${paginaVista} de ${paginas.length}. Ir a otra página`}>
+          {paginaVista} / {paginas.length}
+        </button>
+      )}
 
       {!cargando && !error && (
         <div className="zoom-flotante">
@@ -683,7 +819,7 @@ export default function EditorPdf({ doc: inicial, cerrar, registrarCierre }: Pro
       {!cargando && !error && (
         <nav className="pdf-herramientas" aria-label="Herramientas">
           {HERRAMIENTAS.map((h) => (
-            <button key={h.id} className={`herramienta ${herramienta === h.id ? 'activa' : ''}`} onClick={() => elegirHerramienta(h.id)}>
+            <button key={h.id} className={`herramienta ${herramienta === h.id ? 'activa' : ''}`} aria-pressed={herramienta === h.id} onClick={() => elegirHerramienta(h.id)}>
               {h.icono}
               <span>{h.texto}</span>
             </button>
@@ -705,11 +841,25 @@ export default function EditorPdf({ doc: inicial, cerrar, registrarCierre }: Pro
   );
 }
 
+const NOMBRE_COLOR: Record<string, string> = {
+  '#111827': 'negro',
+  '#000000': 'negro',
+  '#ffffff': 'blanco',
+  '#1d3fbf': 'azul',
+  '#b91c1c': 'rojo',
+  '#15803d': 'verde',
+  '#fde047': 'amarillo',
+  '#86efac': 'verde claro',
+  '#7dd3fc': 'azul claro',
+  '#f9a8d4': 'rosa',
+  '#f59e0b': 'naranja',
+};
+
 function Muestras({ colores, valor, cambiar }: { colores: string[]; valor: string; cambiar: (c: string) => void }) {
   return (
     <div className="muestras">
       {colores.map((c) => (
-        <button key={c} className={`muestra ${c === valor ? 'activa' : ''}`} style={{ background: c }} onClick={() => cambiar(c)} aria-label="Color" />
+        <button key={c} className={`muestra ${c === valor ? 'activa' : ''}`} style={{ background: c }} onClick={() => cambiar(c)} aria-label={`Color ${NOMBRE_COLOR[c.toLowerCase()] ?? c}`} aria-pressed={c === valor} />
       ))}
     </div>
   );

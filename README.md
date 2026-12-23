@@ -34,6 +34,7 @@ La mayoría de las apps de oficina gratuitas para Android te piden pagar para gu
 - **Firmar con el dedo**; la firma se puede guardar para la próxima vez.
 - Insertar imágenes, y mover o cambiar el tamaño de todo lo agregado.
 - **Tapar datos** y, al guardar, **borrarlos de verdad** (esas páginas se guardan como imagen, así nadie puede copiar el texto de debajo).
+- **Buscar texto** en todo el documento (sin importar acentos ni mayúsculas) e **ir a una página** tocando el contador.
 - Organizar páginas: rotar, mover, eliminar, insertar en blanco y **unir otro PDF**.
 - Rellenar formularios y abrir PDF con contraseña.
 - **Reducir el tamaño**: comprime las fotos manteniendo el texto, o al máximo (por ejemplo, de 1,6 MB a 146 KB).
@@ -41,6 +42,7 @@ La mayoría de las apps de oficina gratuitas para Android te piden pagar para gu
 
 ### Escáner y fotos a PDF
 - **Escanear con la cámara**: detecta el borde de la hoja, la endereza y quita las sombras para que el papel quede blanco.
+- **Vista previa al instante**: al tocar un filtro ves cómo queda la hoja antes de aceptar.
 - Filtros *Documento*, *Gris*, *Blanco y negro* u *Original*; girar, recortar a mano (con lupa) y ordenar páginas.
 - **Unir fotos de la galería** en un solo PDF, en tamaño Carta, A4 o el de la foto.
 
@@ -51,17 +53,20 @@ La mayoría de las apps de oficina gratuitas para Android te piden pagar para gu
 - Modo solo lectura y zoom con dos dedos.
 
 ### Excel (.xlsx y .csv)
+- Se mueve con el dedo como cualquier app: arrastre suave, inercia y **zoom con dos dedos**.
 - Varias hojas, fórmulas (se recalculan al abrir), formatos de número, estilos, bordes, celdas combinadas, filtros, ordenar e inmovilizar paneles.
 - Guarda en `.xlsx` real, compatible con Excel, LibreOffice y Google Sheets.
 - **Exportar a PDF** (con colores y bordes; si la hoja es ancha, se ajusta al papel) y a CSV.
+- Si el archivo trae algo que no se puede conservar (gráficos, tablas dinámicas, formato condicional…), **avisa antes de guardar encima** y ofrece guardar una copia.
 
 ### Para todo
 - **Plantillas** listas: carta formal, currículum, informe, acta de reunión, presupuesto mensual, cotización con IVA, inventario y control de asistencia.
-- **Autoguardado**: si la app se cierra o se acaba la batería, al volver ofrece recuperar lo que estabas haciendo.
+- **Autoguardado**: si la app se cierra o se acaba la batería, al volver ofrece recuperar lo que estabas haciendo. Cada documento tiene su propia copia.
+- **Guardado seguro**: antes de escribir sobre el original se guarda un respaldo; si algo falla a mitad, el archivo vuelve a quedar como estaba.
 - **Modo oscuro**: automático (sigue al teléfono), claro u oscuro.
 - Guardar sobre el mismo archivo, *Guardar como* eligiendo la carpeta, y **compartir por WhatsApp, Gmail, Bluetooth, Drive…** desde el editor o desde *Recientes*.
 - Aparece en **"Abrir con…"** cuando tocas un documento en WhatsApp, Gmail o el gestor de archivos.
-- Lista de recientes, aviso de cambios sin guardar y soporte del botón atrás de Android.
+- Recientes con **búsqueda por nombre** y archivos **fijados** arriba; aviso de cambios sin guardar y soporte del botón atrás de Android.
 
 ## Capturas
 
@@ -86,6 +91,7 @@ La mayoría de las apps de oficina gratuitas para Android te piden pagar para gu
 ## Privacidad
 
 - **No hay servidores.** Tus documentos no salen del teléfono, salvo cuando tú decides compartirlos.
+- **Una sola conexión, y solo si la pides:** al tocar *Buscar actualización* se consulta la última versión publicada en GitHub. No se envía nada del teléfono ni de tus documentos. El resto de conexiones están bloqueadas por la propia app (política de seguridad de contenido).
 - **Sin anuncios, sin cuentas y sin rastreo.** La telemetría del motor de Word viene desactivada.
 - **Permisos mínimos:** la app solo accede a los archivos que tú eliges con el selector de Android, y usa la cámara solo cuando tocas *Escanear*.
 - La copia del autoguardado se guarda en la memoria privada de la app y se borra al guardar o al salir.
@@ -93,7 +99,8 @@ La mayoría de las apps de oficina gratuitas para Android te piden pagar para gu
 ## Límites conocidos
 
 - No abre los formatos antiguos `.doc` y `.xls` (97-2003); hay que convertirlos antes a `.docx` o `.xlsx`.
-- En Excel no se conservan al guardar los gráficos, las tablas dinámicas, las macros ni el formato condicional.
+- En Excel no se conservan al guardar los gráficos, las tablas dinámicas, las macros, los comentarios, la validación de datos ni el formato condicional (la app avisa antes de sobrescribir un archivo que los tenga).
+- La búsqueda en PDF necesita que el PDF tenga texto; en un PDF escaneado (solo imágenes) no encuentra nada.
 - *Editar texto* en PDF usa una fuente estándar (Helvetica, Times o Courier), no la original del documento.
 - *Reducir tamaño → Normal* comprime las fotos JPEG del PDF; si el PDF no tiene fotos, conviene *Máxima*.
 
@@ -104,6 +111,7 @@ Requisitos: Node 22 o superior y Android Studio (se usa su JDK).
 ```bash
 npm install
 npm run dev            # probar en el navegador: http://localhost:5173
+npm run check          # revisor de código, tipos y pruebas automáticas
 npm run android        # compila la web y la copia al proyecto Android
 cd android
 ./gradlew assembleRelease
@@ -130,6 +138,7 @@ src/
 ├── editores/    Word, Excel y PDF (con sus piezas en editores/pdf)
 ├── componentes/ Barra, diálogos y avisos
 └── lib/         Archivos, guardado, autoguardado, exportaciones, escáner, tema…
+pruebas/         Pruebas automáticas (Vitest)
 android/app/src/main/java/…/ArchivosPlugin.java
 ```
 

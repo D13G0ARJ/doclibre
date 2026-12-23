@@ -23,6 +23,8 @@ export interface DocAbierto {
   editar?: boolean;
   /** todavía no está guardado en ningún sitio: empieza con "cambios sin guardar" */
   sinGuardar?: boolean;
+  /** copia de autoguardado de la que viene (para seguir usando la misma) */
+  idCopia?: string;
 }
 
 interface InfoNativa {
@@ -146,7 +148,8 @@ export function elegirConInput(accept: string): Promise<File> {
       elegido = true;
       const f = input.files?.[0];
       input.remove();
-      f ? resolve(f) : reject(new Cancelado());
+      if (f) resolve(f);
+      else reject(new Cancelado());
     };
     // Si el usuario cierra el selector sin elegir nada.
     window.addEventListener(
@@ -184,9 +187,23 @@ export function blobABase64(blob: Blob): Promise<string> {
   });
 }
 
+const TROZO = 768 * 1024; // múltiplo de 3: cada trozo es base64 completo
+
+/**
+ * Escribe un archivo por trozos. Pasarlo entero obligaría a tener en memoria
+ * varias veces su tamaño (el puente con Android solo acepta texto base64),
+ * y con archivos grandes la app se quedaría sin memoria.
+ */
+export async function escribirArchivo(path: string, directory: Directory, blob: Blob) {
+  await Filesystem.writeFile({ path, directory, data: await blobABase64(blob.slice(0, TROZO)), recursive: true });
+  for (let i = TROZO; i < blob.size; i += TROZO) {
+    await Filesystem.appendFile({ path, directory, data: await blobABase64(blob.slice(i, i + TROZO)) });
+  }
+}
+
 async function aCache(nombre: string, blob: Blob): Promise<string> {
   const ruta = `salida/${Date.now()}_${nombre.replace(/[\\/:*?"<>|]/g, '_')}`;
-  await Filesystem.writeFile({ path: ruta, directory: Directory.Cache, data: await blobABase64(blob), recursive: true });
+  await escribirArchivo(ruta, Directory.Cache, blob);
   const { uri } = await Filesystem.getUri({ path: ruta, directory: Directory.Cache });
   return uri;
 }
@@ -283,25 +300,46 @@ export interface Reciente {
   nombre: string;
   tipo: TipoDoc;
   fecha: number;
+  /** se mantiene arriba de la lista y no se descarta por antigüedad */
+  fijado?: boolean;
 }
 
 const CLAVE_RECIENTES = 'doclibre.recientes';
 
+const MAX_RECIENTES = 40;
+
+/** Los fijados primero; dentro de cada grupo, el más reciente arriba. */
+export function ordenarRecientes(lista: Reciente[]): Reciente[] {
+  return [...lista].sort((a, b) => Number(!!b.fijado) - Number(!!a.fijado) || b.fecha - a.fecha);
+}
+
 export function leerRecientes(): Reciente[] {
   try {
-    return JSON.parse(localStorage.getItem(CLAVE_RECIENTES) ?? '[]');
+    const v = JSON.parse(localStorage.getItem(CLAVE_RECIENTES) ?? '[]');
+    return Array.isArray(v) ? ordenarRecientes(v.filter((r) => r && r.uri && r.nombre)) : [];
   } catch {
     return [];
   }
 }
 
+function escribirRecientes(lista: Reciente[]) {
+  const orden = ordenarRecientes(lista);
+  const fijados = orden.filter((r) => r.fijado);
+  const resto = orden.filter((r) => !r.fijado).slice(0, MAX_RECIENTES);
+  localStorage.setItem(CLAVE_RECIENTES, JSON.stringify([...fijados, ...resto]));
+}
+
 export function anotarReciente(doc: { uri?: string; nombre: string; tipo: TipoDoc }) {
   if (!doc.uri) return;
-  const lista = leerRecientes().filter((r) => r.uri !== doc.uri);
-  lista.unshift({ uri: doc.uri, nombre: doc.nombre, tipo: doc.tipo, fecha: Date.now() });
-  localStorage.setItem(CLAVE_RECIENTES, JSON.stringify(lista.slice(0, 40)));
+  const lista = leerRecientes();
+  const previo = lista.find((r) => r.uri === doc.uri);
+  escribirRecientes([{ uri: doc.uri, nombre: doc.nombre, tipo: doc.tipo, fecha: Date.now(), fijado: previo?.fijado }, ...lista.filter((r) => r.uri !== doc.uri)]);
+}
+
+export function fijarReciente(uri: string, fijado: boolean) {
+  escribirRecientes(leerRecientes().map((r) => (r.uri === uri ? { ...r, fijado } : r)));
 }
 
 export function quitarReciente(uri: string) {
-  localStorage.setItem(CLAVE_RECIENTES, JSON.stringify(leerRecientes().filter((r) => r.uri !== uri)));
+  escribirRecientes(leerRecientes().filter((r) => r.uri !== uri));
 }

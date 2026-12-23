@@ -36,6 +36,8 @@ interface Props {
   editando: string | null;
   organizar: boolean;
   version: number;
+  /** resultados de la búsqueda en esta página */
+  marcas?: { caja: Caja; activa: boolean }[];
   onSeleccionar: (id: string | null) => void;
   onEditar: (id: string | null) => void;
   onCrear: (a: Anotacion[], seleccionar?: string, editar?: boolean) => void;
@@ -465,6 +467,9 @@ function PaginaPdf(p: Props) {
         <svg className="pdf-svg" width={vista.ancho} height={vista.alto}>
           {svg}
         </svg>
+        {p.marcas?.map((m, i) => (
+          <div key={`m${i}`} className={`pdf-marca ${m.activa ? 'activa' : ''}`} style={vista.cajaAVista(m.caja)} />
+        ))}
         <div
           className={`pdf-eventos ${capturar ? 'captura' : ''} herr-${p.herramienta}`}
           onPointerDown={abajo}

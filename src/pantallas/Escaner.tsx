@@ -19,6 +19,7 @@ import {
   type Filtro,
   type Tamano,
 } from '../lib/escaneo';
+import { mensajeDeError } from '../lib/errores';
 
 interface PaginaEsc {
   id: number;
@@ -36,6 +37,9 @@ const TAMANOS: { id: Tamano; texto: string }[] = [
   { id: 'a4', texto: 'A4' },
   { id: 'ajustado', texto: 'Como la foto' },
 ];
+
+/** Lado mayor de la imagen con la que se calcula la vista previa. */
+const LADO_PREVIA = 1200;
 
 const esperarPintado = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 30)));
 
@@ -101,7 +105,7 @@ export default function Escaner(props: {
         const filtro: Filtro = comoDocumento ? 'documento' : 'original';
         nuevas.push({ id: siguienteId.current++, fuente, cuadro, filtro, ...(await procesar(fuente, cuadro, filtro)) });
       } catch (e: any) {
-        ui.aviso(`Una imagen no se pudo leer: ${e?.message ?? e}`, 'error');
+        ui.aviso(`Una imagen no se pudo leer: ${mensajeDeError(e)}`, 'error');
       }
     }
     ui.ocupado(null);
@@ -117,7 +121,7 @@ export default function Escaner(props: {
       if (n) setEditando(paginasRef.current.length);
       return n;
     } catch (e) {
-      if (!cancelado(e)) ui.aviso(`No se pudo usar la cámara: ${(e as Error)?.message ?? e}`, 'error');
+      if (!cancelado(e)) ui.aviso(`No se pudo usar la cámara: ${mensajeDeError(e)}`, 'error');
       return 0;
     }
   };
@@ -129,7 +133,7 @@ export default function Escaner(props: {
       for (const f of r.results ?? []) blobs.push(await blobDeFoto(f));
       return await agregar(blobs, false);
     } catch (e) {
-      if (!cancelado(e)) ui.aviso(`No se pudieron abrir las fotos: ${(e as Error)?.message ?? e}`, 'error');
+      if (!cancelado(e)) ui.aviso(`No se pudieron abrir las fotos: ${mensajeDeError(e)}`, 'error');
       return 0;
     }
   };
@@ -168,7 +172,7 @@ export default function Escaner(props: {
       props.abrir({ nombre, tipo: 'pdf', datos: blob, sinGuardar: true });
     } catch (e: any) {
       ui.ocupado(null);
-      ui.aviso(`No se pudo crear el PDF: ${e?.message ?? e}`, 'error');
+      ui.aviso(`No se pudo crear el PDF: ${mensajeDeError(e)}`, 'error');
     }
   };
 
@@ -180,7 +184,7 @@ export default function Escaner(props: {
       setPaginas((p) => p.map((x, k) => (k === i ? { ...x, fuente, cuadro, filtro, ...r } : x)));
       setEditando(null);
     } catch (e: any) {
-      ui.aviso(`No se pudo procesar: ${e?.message ?? e}`, 'error');
+      ui.aviso(`No se pudo procesar: ${mensajeDeError(e)}`, 'error');
     } finally {
       ui.ocupado(null);
     }
@@ -295,6 +299,59 @@ function EditorRecorte(props: {
   const url = useRef('');
   const [src, setSrc] = useState('');
 
+  // ---------- Vista previa del resultado ----------
+  // 'recorte' muestra la foto con las esquinas; 'previa', la hoja ya enderezada
+  // y con el filtro, tal como quedará en el PDF.
+  const [vista, setVista] = useState<'recorte' | 'previa'>('recorte');
+  const [previa, setPrevia] = useState<{ src: string; w: number; h: number } | null>(null);
+  const [calculando, setCalculando] = useState(false);
+  /** foto reducida (para que la vista previa sea inmediata) y su hoja enderezada */
+  const cache = useRef<{ fuente?: HTMLCanvasElement; chica?: HTMLCanvasElement; escala: number; cuadro?: Cuadro; recta?: HTMLCanvasElement }>({ escala: 1 });
+
+  useEffect(() => {
+    if (vista !== 'previa') return;
+    let vivo = true;
+    setCalculando(true);
+    // Se deja pintar primero el aviso de "Aplicando…".
+    const t = setTimeout(() => {
+      try {
+        const c = cache.current;
+        if (c.fuente !== fuente || !c.chica) {
+          const escala = Math.min(1, LADO_PREVIA / Math.max(fuente.width, fuente.height));
+          const chica = document.createElement('canvas');
+          chica.width = Math.max(1, Math.round(fuente.width * escala));
+          chica.height = Math.max(1, Math.round(fuente.height * escala));
+          chica.getContext('2d')!.drawImage(fuente, 0, 0, chica.width, chica.height);
+          cache.current = { fuente, chica, escala };
+        }
+        const k2 = cache.current;
+        if (k2.cuadro !== cuadro || !k2.recta) {
+          const q = cuadro.map((pt) => ({ x: pt.x * k2.escala, y: pt.y * k2.escala })) as Cuadro;
+          k2.recta = enderezar(k2.chica!, q);
+          k2.cuadro = cuadro;
+        }
+        // El filtro modifica la imagen que recibe: se trabaja sobre una copia.
+        const copia = document.createElement('canvas');
+        copia.width = k2.recta.width;
+        copia.height = k2.recta.height;
+        copia.getContext('2d')!.drawImage(k2.recta, 0, 0);
+        const lista = aplicarFiltro(copia, filtro);
+        const datos = { src: lista.toDataURL('image/jpeg', 0.85), w: lista.width, h: lista.height };
+        copia.width = copia.height = 0;
+        if (vivo) setPrevia(datos);
+      } catch (e) {
+        console.error('Vista previa', e);
+        if (vivo) setPrevia(null);
+      } finally {
+        if (vivo) setCalculando(false);
+      }
+    }, 30);
+    return () => {
+      vivo = false;
+      clearTimeout(t);
+    };
+  }, [vista, fuente, cuadro, filtro]);
+
   useEffect(() => {
     url.current = fuente.toDataURL('image/jpeg', 0.85);
     setSrc(url.current);
@@ -335,8 +392,18 @@ function EditorRecorte(props: {
     setCuadro(r.cuadro);
   };
 
-  const detectar = () => setCuadro(detectarBordes(fuente) ?? cuadroCompleto(fuente.width, fuente.height));
-  const todo = () => setCuadro(cuadroCompleto(fuente.width, fuente.height));
+  // Al cambiar el marco se vuelve a la foto, que es donde se ve y se ajusta.
+  const detectar = () => {
+    setCuadro(detectarBordes(fuente) ?? cuadroCompleto(fuente.width, fuente.height));
+    setVista('recorte');
+  };
+  const todo = () => {
+    setCuadro(cuadroCompleto(fuente.width, fuente.height));
+    setVista('recorte');
+  };
+
+  // Tamaño de la vista previa en pantalla.
+  const kp = previa && caja.w && caja.h ? Math.min((caja.w - margen * 2) / previa.w, (caja.h - margen * 2) / previa.h) : 0;
 
   const puntos = cuadro.map((p) => `${ox + p.x * k},${oy + p.y * k}`).join(' ');
   const lupa = activa !== null ? cuadro[activa] : null;
@@ -374,7 +441,30 @@ function EditorRecorte(props: {
           setActiva(null);
         }}
       >
-        {src && k > 0 && (
+        <div className="recorte-vistas" role="tablist" aria-label="Qué se muestra">
+          <button role="tab" aria-selected={vista === 'recorte'} className={vista === 'recorte' ? 'activa' : ''} onClick={() => setVista('recorte')}>
+            Recortar
+          </button>
+          <button role="tab" aria-selected={vista === 'previa'} className={vista === 'previa' ? 'activa' : ''} onClick={() => setVista('previa')}>
+            Vista previa
+          </button>
+        </div>
+        {vista === 'previa' && previa && kp > 0 && (
+          <img
+            src={previa.src}
+            alt="Así quedará la página"
+            className={`recorte-img recorte-previa ${calculando ? 'vieja' : ''}`}
+            style={{ left: (caja.w - previa.w * kp) / 2, top: (caja.h - previa.h * kp) / 2, width: previa.w * kp, height: previa.h * kp }}
+            draggable={false}
+          />
+        )}
+        {vista === 'previa' && calculando && (
+          <div className="recorte-aplicando" role="status">
+            <div className="girador" />
+            <span>Aplicando…</span>
+          </div>
+        )}
+        {vista === 'recorte' && src && k > 0 && (
           <>
             <img src={src} alt="" className="recorte-img" style={{ left: ox, top: oy, width: dw, height: dh }} draggable={false} />
             <svg className="recorte-svg" width={caja.w} height={caja.h}>
@@ -418,7 +508,16 @@ function EditorRecorte(props: {
       <div className="recorte-herramientas">
         <div className="chips recorte-filtros">
           {FILTROS.map((f) => (
-            <button key={f.id} className={`chip ${filtro === f.id ? 'activo' : ''}`} onClick={() => setFiltro(f.id)}>
+            <button
+              key={f.id}
+              aria-pressed={filtro === f.id}
+              className={`chip ${filtro === f.id ? 'activo' : ''}`}
+              onClick={() => {
+                // Al elegir un filtro se enseña enseguida cómo queda.
+                setFiltro(f.id);
+                setVista('previa');
+              }}
+            >
               {f.texto}
             </button>
           ))}

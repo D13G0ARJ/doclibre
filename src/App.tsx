@@ -4,11 +4,15 @@ import { Archivos, Cancelado, esNativo, infoNativaADoc, type DocAbierto } from '
 import { useUI } from './componentes/ui';
 import Inicio from './pantallas/Inicio';
 import { Protector } from './componentes/Protector';
+import { fraseDeError } from './lib/errores';
 
 const EditorWord = lazy(() => import('./editores/EditorWord'));
 const EditorExcel = lazy(() => import('./editores/EditorExcel'));
 const EditorPdf = lazy(() => import('./editores/EditorPdf'));
 const Escaner = lazy(() => import('./pantallas/Escaner'));
+
+/** A partir de este tamaño se avisa antes de abrir. */
+const LIMITE_MB = { pdf: 80, word: 20, excel: 8 } as const;
 
 export default function App() {
   const ui = useUI();
@@ -23,11 +27,24 @@ export default function App() {
 
   const abrir = useCallback(async (nuevo: DocAbierto) => {
     if (docRef.current && cierre.current && !(await cierre.current())) return;
+    // Los archivos muy grandes se cargan enteros en memoria: mejor avisar antes.
+    const mb = (nuevo.datos?.size ?? 0) / 1048576;
+    if (mb > LIMITE_MB[nuevo.tipo]) {
+      const r = await ui.confirmar({
+        titulo: 'Archivo grande',
+        texto: `"${nuevo.nombre}" pesa ${mb.toFixed(mb < 10 ? 1 : 0)} MB. Puede tardar en abrirse y, si el teléfono tiene poca memoria, la app podría cerrarse.`,
+        botones: [
+          { id: 'cancelar', texto: 'Cancelar' },
+          { id: 'abrir', texto: 'Abrir de todos modos', estilo: 'principal' },
+        ],
+      });
+      if (r !== 'abrir') return;
+    }
     cierre.current = null;
     setEscaner(null);
     setDoc(nuevo);
     setClave((k) => k + 1);
-  }, []);
+  }, [ui]);
 
   const cerrar = useCallback(() => {
     cierre.current = null;
@@ -39,7 +56,7 @@ export default function App() {
     (e: unknown) => {
       if (e instanceof Cancelado) return;
       console.error(e);
-      ui.aviso((e as Error)?.message ?? String(e), 'error');
+      ui.aviso(fraseDeError(e), 'error');
     },
     [ui],
   );

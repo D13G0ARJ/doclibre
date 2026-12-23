@@ -543,6 +543,68 @@ textarea {
   color: var(--tinta-3);
 }
 
+.reciente-fijado {
+  flex: none;
+  color: var(--tinta-3);
+}
+
+.buscar-recientes {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 0 12px;
+  height: 42px;
+  background: var(--campo);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  color: var(--tinta-3);
+}
+
+.buscar-recientes input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--tinta);
+  font: inherit;
+  font-size: 15px;
+}
+
+.buscar-recientes input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.hoja-opciones h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hoja-opciones .menu-item {
+  width: 100%;
+  border-radius: 10px;
+}
+
+.pie-inicio {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 22px 16px calc(var(--seguro-abajo) + 22px);
+  font-size: 13px;
+  color: var(--tinta-3);
+}
+
+.enlace {
+  color: var(--acento);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .vacio {
   padding: 32px 20px;
   text-align: center;
@@ -784,6 +846,13 @@ textarea {
   background: #fff;
 }
 
+/* El arrastre y el zoom de la hoja los lleva useTactoHoja. */
+.excel-area .fortune-sheet-overlay,
+.excel-area .fortune-row-header,
+.excel-area .fortune-col-header {
+  touch-action: none;
+}
+
 .excel-area .fortune-toolbar {
   flex-wrap: nowrap !important;
   overflow-x: auto;
@@ -974,6 +1043,66 @@ textarea {
   border-radius: 999px;
   box-shadow: var(--sombra-alta);
   z-index: 20;
+}
+
+.pagina-flotante {
+  position: absolute;
+  left: 12px;
+  bottom: calc(var(--seguro-abajo) + 128px);
+  height: 38px;
+  padding: 0 14px;
+  background: var(--superficie);
+  border-radius: 999px;
+  box-shadow: var(--sombra-alta);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--tinta-2);
+  z-index: 20;
+}
+
+.pdf-buscar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 4px 4px 14px;
+  background: var(--superficie);
+  border-bottom: 1px solid var(--borde);
+  color: var(--tinta-3);
+}
+
+.pdf-buscar input {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--tinta);
+  font: inherit;
+  font-size: 16px;
+}
+
+.pdf-buscar input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.pdf-buscar-cuenta {
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--tinta-3);
+}
+
+.pdf-marca {
+  position: absolute;
+  background: rgba(250, 204, 21, 0.45);
+  border-radius: 2px;
+  pointer-events: none;
+  mix-blend-mode: multiply;
+}
+
+.pdf-marca.activa {
+  background: rgba(249, 115, 22, 0.55);
+  outline: 2px solid #ea580c;
 }
 
 .zoom-flotante .icono-btn {
@@ -1229,6 +1358,65 @@ textarea {
   user-select: none;
   -webkit-user-select: none;
   pointer-events: none;
+}
+
+.recorte-vistas {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  display: flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(20, 22, 28, 0.82);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
+}
+
+.recorte-vistas button {
+  height: 34px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #cfd4dc;
+  white-space: nowrap;
+}
+
+.recorte-vistas button.activa {
+  background: #fff;
+  color: #15181e;
+}
+
+.recorte-previa {
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.5);
+  transition: opacity 0.12s;
+}
+
+.recorte-previa.vieja {
+  opacity: 0.45;
+}
+
+.recorte-aplicando {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: rgba(20, 22, 28, 0.85);
+  color: #fff;
+  font-size: 14px;
+}
+
+.recorte-aplicando .girador {
+  width: 18px;
+  height: 18px;
+  border-width: 2px;
 }
 
 .recorte-svg {

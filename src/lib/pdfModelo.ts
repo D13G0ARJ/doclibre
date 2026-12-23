@@ -213,8 +213,14 @@ export async function guardarPdf(
       try {
         const campo = form.getField(nombre);
         if (campo instanceof PDFTextField) campo.setText(String(valor));
-        else if (campo instanceof PDFCheckBox) valor ? campo.check() : campo.uncheck();
-        else if (campo instanceof PDFDropdown || campo instanceof PDFOptionList) valor ? campo.select(String(valor)) : campo.clear();
+        else if (campo instanceof PDFCheckBox) {
+          if (valor) campo.check();
+          else campo.uncheck();
+        }
+        else if (campo instanceof PDFDropdown || campo instanceof PDFOptionList) {
+          if (valor) campo.select(String(valor));
+          else campo.clear();
+        }
         else if (campo instanceof PDFRadioGroup && valor) campo.select(String(valor));
       } catch (e) {
         console.warn('Campo', nombre, e);
