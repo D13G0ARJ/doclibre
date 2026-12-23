@@ -43,7 +43,7 @@ Most free office apps for Android ask you to pay before you can save, fill the s
 - Undo and redo.
 
 ### Scanner and photos to PDF
-- **Scan with the camera**: detects the page edges, straightens the page and removes shadows so the paper comes out white.
+- **Scan with the camera or from a gallery photo**: detects the page edges, straightens the page and removes shadows so the paper comes out white.
 - **Instant preview**: tap a filter and see the finished page before accepting.
 - *Document*, *Gray*, *Black & white* or *Original* filters; rotate, crop by hand (with a magnifier) and reorder pages.
 - **Combine gallery photos** into one PDF, in Letter, A4 or the photo's own size.

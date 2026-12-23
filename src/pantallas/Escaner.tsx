@@ -126,26 +126,48 @@ export default function Escaner(props: {
     }
   };
 
+  // En "Escanear" las fotos de la galería se tratan como hojas (se detecta el
+  // borde y se limpia el papel); en "Fotos a PDF" se dejan tal cual.
+  const comoHoja = props.modo === 'camara';
+
   const elegirFotos = async (): Promise<number> => {
     try {
       const r = await Camera.chooseFromGallery({ mediaType: MediaTypeSelection.Photo, allowMultipleSelection: true, limit: 0 } as any);
       const blobs: Blob[] = [];
       for (const f of r.results ?? []) blobs.push(await blobDeFoto(f));
-      return await agregar(blobs, false);
+      const antes = paginasRef.current.length;
+      const n = await agregar(blobs, comoHoja);
+      // Si es una sola hoja escaneada, se abre para revisar el recorte.
+      if (comoHoja && n === 1) setEditando(antes);
+      return n;
     } catch (e) {
       if (!cancelado(e)) ui.aviso(`No se pudieron abrir las fotos: ${mensajeDeError(e)}`, 'error');
       return 0;
     }
   };
 
-  // Al entrar se abre directamente la cámara o la galería.
+  // Al entrar: "Fotos a PDF" abre la galería; "Escanear" pregunta de dónde
+  // viene la hoja (una foto nueva o una que ya está en el teléfono).
   const arrancado = useRef(false);
   useEffect(() => {
     if (arrancado.current) return;
     arrancado.current = true;
-    (props.modo === 'camara' ? tomarFoto() : elegirFotos()).then((n) => {
+    (async () => {
+      let origen: string = props.modo;
+      if (props.modo === 'camara') {
+        origen = await ui.confirmar({
+          titulo: 'Escanear',
+          texto: 'Toma una foto de la hoja o usa una foto que ya tengas. En los dos casos se detecta el borde, se endereza y se limpia el papel.',
+          botones: [
+            { id: 'cancelar', texto: 'Cancelar' },
+            { id: 'galeria', texto: 'Galería' },
+            { id: 'camara', texto: 'Cámara', estilo: 'principal' },
+          ],
+        });
+      }
+      const n = origen === 'camara' ? await tomarFoto() : origen === 'galeria' ? await elegirFotos() : 0;
       if (!n) props.cerrar();
-    });
+    })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

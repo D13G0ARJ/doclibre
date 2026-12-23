@@ -41,7 +41,7 @@ La mayoría de las apps de oficina gratuitas para Android te piden pagar para gu
 - Deshacer y rehacer.
 
 ### Escáner y fotos a PDF
-- **Escanear con la cámara**: detecta el borde de la hoja, la endereza y quita las sombras para que el papel quede blanco.
+- **Escanear con la cámara o desde una foto de la galería**: detecta el borde de la hoja, la endereza y quita las sombras para que el papel quede blanco.
 - **Vista previa al instante**: al tocar un filtro ves cómo queda la hoja antes de aceptar.
 - Filtros *Documento*, *Gris*, *Blanco y negro* u *Original*; girar, recortar a mano (con lupa) y ordenar páginas.
 - **Unir fotos de la galería** en un solo PDF, en tamaño Carta, A4 o el de la foto.
