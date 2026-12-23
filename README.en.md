@@ -76,17 +76,22 @@ Most free office apps for Android ask you to pay before you can save, fill the s
   <tr>
     <td align="center"><img src="docs/capturas/inicio.png" width="230" alt="Home screen"><br><sub>Home</sub></td>
     <td align="center"><img src="docs/capturas/inicio-oscuro.png" width="230" alt="Dark mode"><br><sub>Dark mode</sub></td>
+    <td align="center"><img src="docs/capturas/recientes.png" width="230" alt="Options for a recent file"><br><sub>Recent files: search and pin</sub></td>
+  </tr>
+  <tr>
     <td align="center"><img src="docs/capturas/pdf-editor.png" width="230" alt="PDF editor"><br><sub>Highlight and sign a PDF</sub></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/capturas/escaner-recorte.png" width="230" alt="Scanner detecting the page"><br><sub>The scanner finds the page</sub></td>
-    <td align="center"><img src="docs/capturas/escaner-pdf.png" width="230" alt="Scan result"><br><sub>…and makes it straight and white</sub></td>
-    <td align="center"><img src="docs/capturas/pdf-reducir.png" width="230" alt="Reduce PDF size"><br><sub>Reduce file size</sub></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/capturas/word-curriculum.png" width="230" alt="Résumé template in Word"><br><sub>Résumé template</sub></td>
-    <td align="center"><img src="docs/capturas/excel-presupuesto.png" width="230" alt="Budget in Excel"><br><sub>Budget with formulas</sub></td>
+    <td align="center"><img src="docs/capturas/pdf-buscar.png" width="230" alt="Text search in a PDF"><br><sub>Search text in a PDF</sub></td>
     <td align="center"><img src="docs/capturas/pdf-menu.png" width="230" alt="PDF editor menu"><br><sub>PDF options</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/capturas/escaner-origen.png" width="230" alt="Choosing camera or gallery when scanning"><br><sub>Scan: camera or gallery</sub></td>
+    <td align="center"><img src="docs/capturas/escaner-recorte.png" width="230" alt="Scanner detecting the page"><br><sub>The scanner finds the page</sub></td>
+    <td align="center"><img src="docs/capturas/escaner-previa.png" width="230" alt="Scan preview"><br><sub>…and shows the result</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/capturas/excel-presupuesto.png" width="230" alt="Budget in Excel"><br><sub>Budget with formulas</sub></td>
+    <td align="center"><img src="docs/capturas/word-curriculum.png" width="230" alt="Résumé template in Word"><br><sub>Résumé template</sub></td>
+    <td align="center"><img src="docs/capturas/pdf-reducir.png" width="230" alt="Reduce PDF size"><br><sub>Reduce file size</sub></td>
   </tr>
 </table>
 

@@ -74,17 +74,22 @@ La mayoría de las apps de oficina gratuitas para Android te piden pagar para gu
   <tr>
     <td align="center"><img src="docs/capturas/inicio.png" width="230" alt="Pantalla de inicio"><br><sub>Inicio</sub></td>
     <td align="center"><img src="docs/capturas/inicio-oscuro.png" width="230" alt="Modo oscuro"><br><sub>Modo oscuro</sub></td>
+    <td align="center"><img src="docs/capturas/recientes.png" width="230" alt="Opciones de un archivo reciente"><br><sub>Recientes: buscar y fijar</sub></td>
+  </tr>
+  <tr>
     <td align="center"><img src="docs/capturas/pdf-editor.png" width="230" alt="Editor de PDF"><br><sub>Resaltar y firmar un PDF</sub></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/capturas/escaner-recorte.png" width="230" alt="Escáner detectando la hoja"><br><sub>El escáner detecta la hoja</sub></td>
-    <td align="center"><img src="docs/capturas/escaner-pdf.png" width="230" alt="Resultado del escaneo"><br><sub>…y la deja recta y blanca</sub></td>
-    <td align="center"><img src="docs/capturas/pdf-reducir.png" width="230" alt="Reducir tamaño de PDF"><br><sub>Reducir tamaño</sub></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/capturas/word-curriculum.png" width="230" alt="Plantilla de currículum en Word"><br><sub>Plantilla de currículum</sub></td>
-    <td align="center"><img src="docs/capturas/excel-presupuesto.png" width="230" alt="Presupuesto en Excel"><br><sub>Presupuesto con fórmulas</sub></td>
+    <td align="center"><img src="docs/capturas/pdf-buscar.png" width="230" alt="Búsqueda de texto en un PDF"><br><sub>Buscar texto en el PDF</sub></td>
     <td align="center"><img src="docs/capturas/pdf-menu.png" width="230" alt="Menú del editor PDF"><br><sub>Opciones del PDF</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/capturas/escaner-origen.png" width="230" alt="Elegir cámara o galería al escanear"><br><sub>Escanear: cámara o galería</sub></td>
+    <td align="center"><img src="docs/capturas/escaner-recorte.png" width="230" alt="Escáner detectando la hoja"><br><sub>El escáner detecta la hoja</sub></td>
+    <td align="center"><img src="docs/capturas/escaner-previa.png" width="230" alt="Vista previa del escaneo"><br><sub>…y muestra cómo queda</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/capturas/excel-presupuesto.png" width="230" alt="Presupuesto en Excel"><br><sub>Presupuesto con fórmulas</sub></td>
+    <td align="center"><img src="docs/capturas/word-curriculum.png" width="230" alt="Plantilla de currículum en Word"><br><sub>Plantilla de currículum</sub></td>
+    <td align="center"><img src="docs/capturas/pdf-reducir.png" width="230" alt="Reducir tamaño de PDF"><br><sub>Reducir tamaño</sub></td>
   </tr>
 </table>
 
